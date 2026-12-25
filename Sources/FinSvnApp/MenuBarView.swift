@@ -6,6 +6,9 @@ struct MenuBarPopoverView: View {
     @EnvironmentObject var appState: AppState
 
     var body: some View {
+        // Bind to settings.language so SwiftUI re-renders immediately on language switch
+        let _ = appState.settings.language
+
         VStack(alignment: .leading, spacing: 0) {
             // Header
             HStack(spacing: 10) {
@@ -15,7 +18,7 @@ struct MenuBarPopoverView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("FinSvn")
                         .font(.headline)
-                    Text(appState.svnVersion.isEmpty ? "SVN 状态栏助手" : "SVN \(appState.svnVersion)")
+                    Text(appState.svnVersion.isEmpty ? L10n.t("SVN 状态栏助手", "SVN Menu Bar Agent") : "SVN \(appState.svnVersion)")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -30,7 +33,7 @@ struct MenuBarPopoverView: View {
                         Image(systemName: "arrow.clockwise")
                     }
                     .buttonStyle(.borderless)
-                    .help("立即刷新全部 Finder 状态图标")
+                    .help(L10n.t("立即刷新全部 Finder 状态图标", "Refresh all Finder status badges"))
                 }
             }
             .padding(.horizontal, 14)
@@ -44,7 +47,9 @@ struct MenuBarPopoverView: View {
                     Circle()
                         .fill(appState.finderExtensionEnabled ? Color.green : Color.orange)
                         .frame(width: 8, height: 8)
-                    Text(appState.finderExtensionEnabled ? "Finder 图标与右键菜单已授权" : "Finder 图标与右键菜单未启用")
+                    Text(appState.finderExtensionEnabled
+                         ? L10n.t("Finder 图标与右键菜单已授权", "Finder Badges & Context Menu Enabled")
+                         : L10n.t("Finder 图标与右键菜单未启用", "Finder Badges & Context Menu Disabled"))
                         .font(.caption.weight(.medium))
                     Spacer()
                 }
@@ -54,7 +59,9 @@ struct MenuBarPopoverView: View {
                 } label: {
                     HStack {
                         Image(systemName: appState.finderExtensionEnabled ? "checkmark.shield.fill" : "hand.tap.fill")
-                        Text(appState.finderExtensionEnabled ? "重新授权并刷新 Finder 扩展" : "一键授权 Finder 扩展与右键菜单")
+                        Text(appState.finderExtensionEnabled
+                             ? L10n.t("重新授权并刷新 Finder 扩展", "Re-authorize & Refresh Finder Extension")
+                             : L10n.t("一键授权 Finder 扩展与右键菜单", "One-Click Authorize Finder & Context Menu"))
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -78,7 +85,7 @@ struct MenuBarPopoverView: View {
             // Watched Repositories List
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("已监听工作副本 (\(appState.repositories.count))")
+                    Text(L10n.t("已监听工作副本 (\(appState.repositories.count))", "Watched Working Copies (\(appState.repositories.count))"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -88,9 +95,9 @@ struct MenuBarPopoverView: View {
 
                 if appState.repositories.isEmpty {
                     VStack(spacing: 6) {
-                        Text("尚未添加 SVN 工作副本")
+                        Text(L10n.t("尚未添加 SVN 工作副本", "No SVN Working Copies Added"))
                             .font(.callout.weight(.medium))
-                        Text("添加本地目录后，Finder 将自动显示状态图标并启用右键 SVN 菜单")
+                        Text(L10n.t("添加本地目录后，Finder 将自动显示状态图标并启用右键 SVN 菜单", "Add a local SVN folder to show status badges and right-click actions in Finder"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -120,7 +127,7 @@ struct MenuBarPopoverView: View {
                     Button {
                         appState.pickAndAddRepository()
                     } label: {
-                        Label("添加目录", systemImage: "folder.badge.plus")
+                        Label(L10n.t("添加目录", "Add Folder"), systemImage: "folder.badge.plus")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
@@ -129,7 +136,7 @@ struct MenuBarPopoverView: View {
                     Button {
                         appState.openPanel(.checkout)
                     } label: {
-                        Label("检出仓库", systemImage: "arrow.down.circle")
+                        Label(L10n.t("检出仓库", "Checkout"), systemImage: "arrow.down.circle")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
@@ -139,7 +146,7 @@ struct MenuBarPopoverView: View {
                 .padding(.top, 8)
 
                 HStack {
-                    Button("偏好设置...") {
+                    Button(L10n.t("偏好设置...", "Preferences...")) {
                         appState.openPanel(.settings)
                     }
                     .buttonStyle(.plain)
@@ -148,7 +155,7 @@ struct MenuBarPopoverView: View {
 
                     Spacer()
 
-                    Button("退出 FinSvn") {
+                    Button(L10n.t("退出 FinSvn", "Quit FinSvn")) {
                         NSApp.terminate(nil)
                     }
                     .buttonStyle(.plain)
@@ -159,7 +166,7 @@ struct MenuBarPopoverView: View {
                 .padding(.vertical, 8)
             }
         }
-        .frame(width: 340)
+        .frame(width: 348)
         .onAppear {
             appState.checkFinderExtensionStatus()
         }
@@ -207,7 +214,7 @@ private struct RepoMenuRow: View {
                     Image(systemName: "folder")
                 }
                 .buttonStyle(.borderless)
-                .help("在 Finder 中打开")
+                .help(L10n.t("在 Finder 中打开", "Reveal in Finder"))
 
                 Button {
                     Task { await appState.update(paths: [repo.path]) }
@@ -215,7 +222,7 @@ private struct RepoMenuRow: View {
                     Image(systemName: "arrow.down.to.line")
                 }
                 .buttonStyle(.borderless)
-                .help("更新 (Update)")
+                .help(L10n.t("更新 (Update)", "SVN Update"))
 
                 Button {
                     appState.selectedRepoID = repo.id
@@ -227,7 +234,7 @@ private struct RepoMenuRow: View {
                     Image(systemName: "checkmark.circle")
                 }
                 .buttonStyle(.borderless)
-                .help("提交 (Commit)")
+                .help(L10n.t("提交 (Commit)", "SVN Commit"))
 
                 Button {
                     appState.removeRepository(repo)
@@ -236,7 +243,7 @@ private struct RepoMenuRow: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
-                .help("移除监听")
+                .help(L10n.t("移除监听", "Stop Watching"))
             }
         }
         .padding(.horizontal, 8)

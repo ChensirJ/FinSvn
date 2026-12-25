@@ -21,16 +21,18 @@ public enum BadgeIcons {
         case lock
     }
 
-    public static let allBadges: [BadgeDescriptor] = [
-        BadgeDescriptor(identifier: "normal", label: "SVN 已同步", color: NSColor(calibratedRed: 0.16, green: 0.72, blue: 0.36, alpha: 1.0), symbol: .checkmark),
-        BadgeDescriptor(identifier: "modified", label: "SVN 已修改", color: NSColor(calibratedRed: 0.95, green: 0.56, blue: 0.12, alpha: 1.0), symbol: .exclamation),
-        BadgeDescriptor(identifier: "added", label: "SVN 已添加", color: NSColor(calibratedRed: 0.14, green: 0.52, blue: 0.96, alpha: 1.0), symbol: .plus),
-        BadgeDescriptor(identifier: "deleted", label: "SVN 已删除", color: NSColor(calibratedRed: 0.88, green: 0.24, blue: 0.24, alpha: 1.0), symbol: .minus),
-        BadgeDescriptor(identifier: "conflicted", label: "SVN 冲突", color: NSColor(calibratedRed: 0.86, green: 0.16, blue: 0.18, alpha: 1.0), symbol: .warning),
-        BadgeDescriptor(identifier: "unversioned", label: "SVN 未版本控制", color: NSColor(calibratedRed: 0.50, green: 0.54, blue: 0.60, alpha: 1.0), symbol: .question),
-        BadgeDescriptor(identifier: "ignored", label: "SVN 已忽略", color: NSColor(calibratedRed: 0.68, green: 0.70, blue: 0.74, alpha: 0.85), symbol: .slash),
-        BadgeDescriptor(identifier: "locked", label: "SVN 已锁定", color: NSColor(calibratedRed: 0.56, green: 0.34, blue: 0.88, alpha: 1.0), symbol: .lock)
-    ]
+    public static var allBadges: [BadgeDescriptor] {
+        [
+            BadgeDescriptor(identifier: "normal", label: L10n.t("SVN 已同步", "SVN Clean"), color: NSColor(calibratedRed: 0.16, green: 0.72, blue: 0.36, alpha: 1.0), symbol: .checkmark),
+            BadgeDescriptor(identifier: "modified", label: L10n.t("SVN 已修改", "SVN Modified"), color: NSColor(calibratedRed: 0.95, green: 0.56, blue: 0.12, alpha: 1.0), symbol: .exclamation),
+            BadgeDescriptor(identifier: "added", label: L10n.t("SVN 已添加", "SVN Added"), color: NSColor(calibratedRed: 0.14, green: 0.52, blue: 0.96, alpha: 1.0), symbol: .plus),
+            BadgeDescriptor(identifier: "deleted", label: L10n.t("SVN 已删除", "SVN Deleted"), color: NSColor(calibratedRed: 0.88, green: 0.24, blue: 0.24, alpha: 1.0), symbol: .minus),
+            BadgeDescriptor(identifier: "conflicted", label: L10n.t("SVN 冲突", "SVN Conflicted"), color: NSColor(calibratedRed: 0.86, green: 0.16, blue: 0.18, alpha: 1.0), symbol: .warning),
+            BadgeDescriptor(identifier: "unversioned", label: L10n.t("SVN 未版本控制", "SVN Unversioned"), color: NSColor(calibratedRed: 0.50, green: 0.54, blue: 0.60, alpha: 1.0), symbol: .question),
+            BadgeDescriptor(identifier: "ignored", label: L10n.t("SVN 已忽略", "SVN Ignored"), color: NSColor(calibratedRed: 0.68, green: 0.70, blue: 0.74, alpha: 0.85), symbol: .slash),
+            BadgeDescriptor(identifier: "locked", label: L10n.t("SVN 已锁定", "SVN Locked"), color: NSColor(calibratedRed: 0.56, green: 0.34, blue: 0.88, alpha: 1.0), symbol: .lock)
+        ]
+    }
 
     public static func image(for descriptor: BadgeDescriptor, size: CGFloat = 32) -> NSImage {
         let img = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in

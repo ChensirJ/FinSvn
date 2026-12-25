@@ -36,17 +36,29 @@ public enum SharedStore {
         public var autoRefreshSeconds: Int
         public var showIgnoredBadges: Bool
         public var showUnversionedBadges: Bool
+        public var language: AppLanguage
 
         public init(
             svnBinaryPath: String = SVNClient.detectSVNBinary() ?? "/opt/homebrew/bin/svn",
             autoRefreshSeconds: Int = 5,
             showIgnoredBadges: Bool = false,
-            showUnversionedBadges: Bool = true
+            showUnversionedBadges: Bool = true,
+            language: AppLanguage = .system
         ) {
             self.svnBinaryPath = svnBinaryPath
             self.autoRefreshSeconds = autoRefreshSeconds
             self.showIgnoredBadges = showIgnoredBadges
             self.showUnversionedBadges = showUnversionedBadges
+            self.language = language
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            svnBinaryPath = try c.decodeIfPresent(String.self, forKey: .svnBinaryPath) ?? (SVNClient.detectSVNBinary() ?? "/opt/homebrew/bin/svn")
+            autoRefreshSeconds = try c.decodeIfPresent(Int.self, forKey: .autoRefreshSeconds) ?? 5
+            showIgnoredBadges = try c.decodeIfPresent(Bool.self, forKey: .showIgnoredBadges) ?? false
+            showUnversionedBadges = try c.decodeIfPresent(Bool.self, forKey: .showUnversionedBadges) ?? true
+            language = try c.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .system
         }
     }
 

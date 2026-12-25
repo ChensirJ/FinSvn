@@ -85,7 +85,7 @@ public class FinderSync: FIFinderSync {
     }
 
     public override var toolbarItemToolTip: String {
-        "FinSvn SVN 快捷操作"
+        L10n.t("FinSvn SVN 快捷操作", "FinSvn SVN Actions")
     }
 
     public override var toolbarItemImage: NSImage {
@@ -113,17 +113,17 @@ public class FinderSync: FIFinderSync {
             actionMenu = submenu
         }
 
-        addItem(to: actionMenu, title: "更新 (Update)", action: #selector(handleUpdate(_:)), symbol: "arrow.down.to.line")
-        addItem(to: actionMenu, title: "提交... (Commit)", action: #selector(handleCommit(_:)), symbol: "checkmark.circle")
+        addItem(to: actionMenu, title: L10n.t("更新 (Update)", "SVN Update"), action: #selector(handleUpdate(_:)), symbol: "arrow.down.to.line")
+        addItem(to: actionMenu, title: L10n.t("提交... (Commit)", "SVN Commit..."), action: #selector(handleCommit(_:)), symbol: "checkmark.circle")
         actionMenu.addItem(.separator())
-        addItem(to: actionMenu, title: "查看差异 (Diff)", action: #selector(handleDiff(_:)), symbol: "doc.text.magnifyingglass")
-        addItem(to: actionMenu, title: "提交日志 (Log)", action: #selector(handleLog(_:)), symbol: "clock.arrow.circlepath")
+        addItem(to: actionMenu, title: L10n.t("查看差异 (Diff)", "SVN Diff"), action: #selector(handleDiff(_:)), symbol: "doc.text.magnifyingglass")
+        addItem(to: actionMenu, title: L10n.t("提交日志 (Log)", "SVN Log"), action: #selector(handleLog(_:)), symbol: "clock.arrow.circlepath")
         actionMenu.addItem(.separator())
-        addItem(to: actionMenu, title: "添加到 SVN (Add)", action: #selector(handleAdd(_:)), symbol: "plus.circle")
-        addItem(to: actionMenu, title: "还原更改 (Revert)", action: #selector(handleRevert(_:)), symbol: "arrow.uturn.backward")
-        addItem(to: actionMenu, title: "清理 (Cleanup)", action: #selector(handleCleanup(_:)), symbol: "sparkles")
+        addItem(to: actionMenu, title: L10n.t("添加到 SVN (Add)", "SVN Add"), action: #selector(handleAdd(_:)), symbol: "plus.circle")
+        addItem(to: actionMenu, title: L10n.t("还原更改 (Revert)", "SVN Revert"), action: #selector(handleRevert(_:)), symbol: "arrow.uturn.backward")
+        addItem(to: actionMenu, title: L10n.t("清理 (Cleanup)", "SVN Cleanup"), action: #selector(handleCleanup(_:)), symbol: "sparkles")
         actionMenu.addItem(.separator())
-        addItem(to: actionMenu, title: "刷新状态图标", action: #selector(handleRefresh(_:)), symbol: "arrow.clockwise")
+        addItem(to: actionMenu, title: L10n.t("刷新状态图标", "Refresh Status Badges"), action: #selector(handleRefresh(_:)), symbol: "arrow.clockwise")
 
         return rootMenu
     }

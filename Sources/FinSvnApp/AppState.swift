@@ -4,12 +4,22 @@ import FinSvnCore
 import Foundation
 import SwiftUI
 
-public enum ActionPanelKind: String {
-    case commit = "FinSvn — 提交更改 (Commit)"
-    case diff = "FinSvn — 查看差异 (Diff)"
-    case log = "FinSvn — 提交日志 (Log)"
-    case checkout = "FinSvn — 检出仓库 (Checkout)"
-    case settings = "FinSvn — 偏好设置"
+public enum ActionPanelKind {
+    case commit
+    case diff
+    case log
+    case checkout
+    case settings
+
+    public var title: String {
+        switch self {
+        case .commit: return L10n.t("FinSvn — 提交更改 (Commit)", "FinSvn — Commit Changes")
+        case .diff: return L10n.t("FinSvn — 查看差异 (Diff)", "FinSvn — Diff")
+        case .log: return L10n.t("FinSvn — 提交日志 (Log)", "FinSvn — Commit Log")
+        case .checkout: return L10n.t("FinSvn — 检出仓库 (Checkout)", "FinSvn — Checkout")
+        case .settings: return L10n.t("FinSvn — 偏好设置", "FinSvn — Preferences")
+        }
+    }
 }
 
 @MainActor
@@ -109,7 +119,7 @@ public final class AppState: ObservableObject {
         do {
             svnVersion = try await client.version()
         } catch {
-            svnVersion = "未检测到"
+            svnVersion = L10n.t("未检测到", "Not Found")
         }
     }
 
@@ -171,8 +181,11 @@ public final class AppState: ObservableObject {
             if restartFinder {
                 _ = runTool("/usr/bin/killall", args: ["Finder"])
             }
-            showBanner("已授权 Finder 图标与右键菜单！")
-            notifyUser(title: "FinSvn 授权成功", body: "Finder 状态角标与鼠标右键菜单已启用")
+            showBanner(L10n.t("已授权 Finder 图标与右键菜单！", "Finder badges & context menu authorized!"))
+            notifyUser(
+                title: L10n.t("FinSvn 授权成功", "FinSvn Authorized"),
+                body: L10n.t("Finder 状态角标与鼠标右键菜单已启用", "Finder status badges and right-click menu are enabled")
+            )
         } else {
             // Fallback: open macOS System Settings -> Extensions directly for user confirmation
             let urls = [
@@ -184,8 +197,11 @@ public final class AppState: ObservableObject {
                     break
                 }
             }
-            showBanner("请在系统设置 → 访达扩展中勾选 FinSvn")
-            notifyUser(title: "请在系统设置中确认", body: "勾选「FinSvn Finder 扩展」即可启用图标和右键菜单")
+            showBanner(L10n.t("请在系统设置 → 访达扩展中勾选 FinSvn", "Enable FinSvn in System Settings → Finder Extensions"))
+            notifyUser(
+                title: L10n.t("请在系统设置中确认", "Confirm in System Settings"),
+                body: L10n.t("勾选「FinSvn Finder 扩展」即可启用图标和右键菜单", "Check FinSvn Finder Extension to enable badges and context menu")
+            )
         }
     }
 
@@ -224,7 +240,7 @@ public final class AppState: ObservableObject {
             backing: .buffered,
             defer: false
         )
-        window.title = kind.rawValue
+        window.title = kind.title
         window.contentView = NSHostingView(rootView: contentView)
         window.center()
         window.isReleasedWhenClosed = false
@@ -246,8 +262,8 @@ public final class AppState: ObservableObject {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "添加 SVN 工作副本"
-        panel.message = "选择一个已检出的 SVN 本地目录，添加后 Finder 将自动显示状态图标"
+        panel.prompt = L10n.t("添加 SVN 工作副本", "Add Working Copy")
+        panel.message = L10n.t("选择一个已检出的 SVN 本地目录，添加后 Finder 将自动显示状态图标", "Select a local SVN working copy folder to show status badges in Finder")
         if panel.runModal() == .OK, let url = panel.url {
             Task {
                 await addRepository(at: url.path)
@@ -268,11 +284,11 @@ public final class AppState: ObservableObject {
             selectedRepoID = root
             await refreshAllBadges()
             let name = URL(fileURLWithPath: root).lastPathComponent
-            showBanner("已添加：\(name)")
-            notifyUser(title: "FinSvn", body: "已监听工作副本「\(name)」，Finder 图标已同步")
+            showBanner(L10n.t("已添加：\(name)", "Added: \(name)"))
+            notifyUser(title: "FinSvn", body: L10n.t("已监听工作副本「\(name)」，Finder 图标已同步", "Watching \"\(name)\" — Finder badges synced"))
         } catch {
-            notifyUser(title: "添加失败", body: "所选目录不是有效的 SVN 工作副本")
-            errorMessage = "所选目录不是有效的 SVN 工作副本：\n\(error.localizedDescription)"
+            notifyUser(title: L10n.t("添加失败", "Failed to Add"), body: L10n.t("所选目录不是有效的 SVN 工作副本", "Selected folder is not a valid SVN working copy"))
+            errorMessage = L10n.t("所选目录不是有效的 SVN 工作副本：\n\(error.localizedDescription)", "Not a valid SVN working copy:\n\(error.localizedDescription)")
         }
     }
 
@@ -432,12 +448,12 @@ public final class AppState: ObservableObject {
     public func commitCheckedFiles() async -> Bool {
         let msg = commitMessage.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !msg.isEmpty else {
-            errorMessage = "请输入提交说明（Commit Message）。"
+            errorMessage = L10n.t("请输入提交说明（Commit Message）。", "Please enter a commit message.")
             return false
         }
         let targets = Array(checkedPaths)
         guard !targets.isEmpty else {
-            errorMessage = "请至少勾选一个要提交的文件。"
+            errorMessage = L10n.t("请至少勾选一个要提交的文件。", "Please select at least one file to commit.")
             return false
         }
 
@@ -457,12 +473,12 @@ public final class AppState: ObservableObject {
             checkedPaths.removeAll()
             await refreshAllBadges()
             await loadSelectedRepoChanges()
-            let summary = output.split(separator: "\n").last.map(String.init) ?? "提交成功"
+            let summary = output.split(separator: "\n").last.map(String.init) ?? L10n.t("提交成功", "Commit succeeded")
             showBanner(summary)
-            notifyUser(title: "SVN 提交成功", body: summary)
+            notifyUser(title: L10n.t("SVN 提交成功", "SVN Commit Succeeded"), body: summary)
             return true
         } catch {
-            notifyUser(title: "SVN 提交失败", body: error.localizedDescription)
+            notifyUser(title: L10n.t("SVN 提交失败", "SVN Commit Failed"), body: error.localizedDescription)
             errorMessage = error.localizedDescription
             return false
         }

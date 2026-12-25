@@ -12,10 +12,10 @@ struct CommitPanelView: View {
             HSplitView {
                 VStack(spacing: 0) {
                     HStack {
-                        Text(appState.selectedRepo?.name ?? "工作副本")
+                        Text(appState.selectedRepo?.name ?? L10n.t("工作副本", "Working Copy"))
                             .font(.headline)
                         Spacer()
-                        Button("全选") {
+                        Button(L10n.t("全选", "Select All")) {
                             appState.checkedPaths = Set(appState.changedStatusItems.map(\.absolutePath))
                         }
                         .buttonStyle(.plain)
@@ -31,7 +31,7 @@ struct CommitPanelView: View {
                             Image(nsImage: BadgeIcons.image(forStatus: .normal, size: 36))
                                 .resizable()
                                 .frame(width: 36, height: 36)
-                            Text("没有待提交的变更")
+                            Text(L10n.t("没有待提交的变更", "No pending changes"))
                                 .font(.callout.weight(.medium))
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -89,7 +89,7 @@ struct CommitPanelView: View {
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
                     .overlay(alignment: .topLeading) {
                         if appState.commitMessage.isEmpty {
-                            Text("输入提交说明（Commit Message）...")
+                            Text(L10n.t("输入提交说明（Commit Message）...", "Enter commit message..."))
                                 .foregroundStyle(.tertiary)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 8)
@@ -106,13 +106,13 @@ struct CommitPanelView: View {
                             }
                         }
                     } label: {
-                        Text("提交 (\(appState.checkedPaths.count))")
+                        Text(L10n.t("提交 (\(appState.checkedPaths.count))", "Commit (\(appState.checkedPaths.count))"))
                             .frame(width: 100)
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(appState.isBusy || appState.checkedPaths.isEmpty || appState.commitMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-                    Button("关闭") {
+                    Button(L10n.t("关闭", "Close")) {
                         appState.closePanel(.commit)
                     }
                     .frame(width: 100)
@@ -257,32 +257,42 @@ struct SettingsPanelView: View {
 
     var body: some View {
         Form {
-            Section("SVN 命令行") {
+            Section(L10n.t("语言 / Language", "Language / 语言")) {
+                Picker(L10n.t("界面与右键菜单语言", "Interface & Menu Language"), selection: $appState.settings.language) {
+                    ForEach(AppLanguage.allCases) { lang in
+                        Text(lang.displayName).tag(lang)
+                    }
+                }
+            }
+
+            Section(L10n.t("SVN 命令行", "SVN CLI")) {
                 HStack {
-                    TextField("svn 路径", text: $appState.settings.svnBinaryPath)
-                    Button("自动检测") {
+                    TextField(L10n.t("svn 路径", "svn path"), text: $appState.settings.svnBinaryPath)
+                    Button(L10n.t("自动检测", "Auto Detect")) {
                         if let detected = SVNClient.detectSVNBinary() {
                             appState.settings.svnBinaryPath = detected
                             appState.saveSettings()
                         }
                     }
                 }
-                LabeledContent("当前检测版本", value: appState.svnVersion)
+                LabeledContent(L10n.t("当前检测版本", "Detected Version"), value: appState.svnVersion)
             }
 
-            Section("Finder 图标与右键授权") {
+            Section(L10n.t("Finder 图标与右键授权", "Finder Badges & Context Menu")) {
                 Stepper(
-                    "后台自动刷新间隔：\(appState.settings.autoRefreshSeconds) 秒",
+                    L10n.t("后台自动刷新间隔：\(appState.settings.autoRefreshSeconds) 秒", "Auto-refresh interval: \(appState.settings.autoRefreshSeconds)s"),
                     value: $appState.settings.autoRefreshSeconds,
                     in: 2...60
                 )
-                Toggle("显示未版本控制（?）图标", isOn: $appState.settings.showUnversionedBadges)
-                Toggle("显示已忽略（⊘）图标", isOn: $appState.settings.showIgnoredBadges)
+                Toggle(L10n.t("显示未版本控制（?）图标", "Show Unversioned (?) badges"), isOn: $appState.settings.showUnversionedBadges)
+                Toggle(L10n.t("显示已忽略（⊘）图标", "Show Ignored (⊘) badges"), isOn: $appState.settings.showIgnoredBadges)
 
                 HStack {
-                    Text(appState.finderExtensionEnabled ? "Finder 扩展状态：已启用" : "Finder 扩展状态：未启用")
+                    Text(appState.finderExtensionEnabled
+                         ? L10n.t("Finder 扩展状态：已启用", "Finder Extension: Enabled")
+                         : L10n.t("Finder 扩展状态：未启用", "Finder Extension: Disabled"))
                     Spacer()
-                    Button("一键授权并重启 Finder") {
+                    Button(L10n.t("一键授权并重启 Finder", "Authorize & Refresh Finder")) {
                         appState.authorizeFinderAndContextMenu(restartFinder: true)
                     }
                     .buttonStyle(.borderedProminent)

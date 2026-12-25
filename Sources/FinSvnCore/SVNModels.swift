@@ -32,18 +32,18 @@ public enum SVNFileStatus: String, Codable, CaseIterable, Hashable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .normal: return "已同步"
-        case .modified: return "已修改"
-        case .added: return "已添加"
-        case .deleted: return "已删除"
-        case .conflicted: return "冲突"
-        case .unversioned: return "未版本控制"
-        case .ignored: return "已忽略"
-        case .missing: return "已丢失"
-        case .replaced: return "已替换"
-        case .obstructed: return "受阻"
-        case .external: return "外部"
-        case .locked: return "已锁定"
+        case .normal: return L10n.t("已同步", "Clean")
+        case .modified: return L10n.t("已修改", "Modified")
+        case .added: return L10n.t("已添加", "Added")
+        case .deleted: return L10n.t("已删除", "Deleted")
+        case .conflicted: return L10n.t("冲突", "Conflicted")
+        case .unversioned: return L10n.t("未版本控制", "Unversioned")
+        case .ignored: return L10n.t("已忽略", "Ignored")
+        case .missing: return L10n.t("已丢失", "Missing")
+        case .replaced: return L10n.t("已替换", "Replaced")
+        case .obstructed: return L10n.t("受阻", "Obstructed")
+        case .external: return L10n.t("外部", "External")
+        case .locked: return L10n.t("已锁定", "Locked")
         }
     }
 
@@ -221,14 +221,17 @@ public enum SVNError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .binaryNotFound:
-            return "未找到 svn 命令行工具。请通过 Homebrew 安装（brew install svn）或在设置中指定 svn 路径。"
+            return L10n.t(
+                "未找到 svn 命令行工具。请通过 Homebrew 安装（brew install svn）或在设置中指定 svn 路径。",
+                "SVN CLI not found. Install it via Homebrew (brew install svn) or configure the path in Preferences."
+            )
         case .commandFailed(let code, let stderr):
             let trimmed = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? "SVN 命令执行失败（退出码 \(code)）。" : trimmed
+            return trimmed.isEmpty ? L10n.t("SVN 命令执行失败（退出码 \(code)）。", "SVN command failed (exit code \(code)).") : trimmed
         case .invalidWorkingCopy(let path):
-            return "目录不是有效的 SVN 工作副本：\(path)"
+            return L10n.t("目录不是有效的 SVN 工作副本：\(path)", "Not a valid SVN working copy: \(path)")
         case .parseFailed(let detail):
-            return "解析 SVN 输出失败：\(detail)"
+            return L10n.t("解析 SVN 输出失败：\(detail)", "Failed to parse SVN output: \(detail)")
         }
     }
 }
