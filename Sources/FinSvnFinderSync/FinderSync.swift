@@ -123,7 +123,6 @@ public class FinderSync: FIFinderSync {
         addItem(to: actionMenu, title: "还原更改 (Revert)", action: #selector(handleRevert(_:)), symbol: "arrow.uturn.backward")
         addItem(to: actionMenu, title: "清理 (Cleanup)", action: #selector(handleCleanup(_:)), symbol: "sparkles")
         actionMenu.addItem(.separator())
-        addItem(to: actionMenu, title: "在 FinSvn 中打开", action: #selector(handleOpen(_:)), symbol: "macwindow")
         addItem(to: actionMenu, title: "刷新状态图标", action: #selector(handleRefresh(_:)), symbol: "arrow.clockwise")
 
         return rootMenu

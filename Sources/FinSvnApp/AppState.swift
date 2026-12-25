@@ -4,36 +4,20 @@ import FinSvnCore
 import Foundation
 import SwiftUI
 
-public enum MainTab: String, CaseIterable, Identifiable {
-    case changes = "变更"
-    case history = "日志"
-    case info = "信息"
-
-    public var id: String { rawValue }
-    public var systemImage: String {
-        switch self {
-        case .changes: return "doc.badge.gearshape"
-        case .history: return "clock.arrow.circlepath"
-        case .info: return "info.circle"
-        }
-    }
-}
-
-public enum StatusFilter: String, CaseIterable, Identifiable {
-    case all = "全部"
-    case modified = "已修改"
-    case unversioned = "未跟踪"
-    case conflicted = "冲突"
-
-    public var id: String { rawValue }
+public enum ActionPanelKind: String {
+    case commit = "FinSvn — 提交更改 (Commit)"
+    case diff = "FinSvn — 查看差异 (Diff)"
+    case log = "FinSvn — 提交日志 (Log)"
+    case checkout = "FinSvn — 检出仓库 (Checkout)"
+    case settings = "FinSvn — 偏好设置"
 }
 
 @MainActor
 public final class AppState: ObservableObject {
+    public static let shared = AppState()
+
     @Published public var repositories: [WatchedRepository] = []
     @Published public var selectedRepoID: String?
-    @Published public var activeTab: MainTab = .changes
-    @Published public var statusFilter: StatusFilter = .all
 
     @Published public var statusItems: [SVNStatusItem] = []
     @Published public var checkedPaths: Set<String> = []
@@ -44,43 +28,31 @@ public final class AppState: ObservableObject {
     @Published public var selectedLogRev: Int?
     @Published public var logDiff: String = ""
 
-    @Published public var repoInfo: SVNInfo?
     @Published public var repoChangeCounts: [String: Int] = [:]
 
     @Published public var commitMessage: String = ""
     @Published public var isBusy: Bool = false
-    @Published public var toastMessage: String?
+    @Published public var statusBanner: String?
     @Published public var errorMessage: String?
 
-    @Published public var showCheckoutSheet: Bool = false
     @Published public var settings: SharedStore.AppSettings = SharedStore.loadSettings()
     @Published public var svnVersion: String = ""
     @Published public var finderExtensionEnabled: Bool = false
 
     private var refreshTimer: Timer?
     private var notificationObserver: NSObjectProtocol?
+    private var panelWindows: [ActionPanelKind: NSWindow] = [:]
 
     public var client: SVNClient {
         SVNClient(svnBinaryPath: settings.svnBinaryPath)
     }
 
     public var selectedRepo: WatchedRepository? {
-        repositories.first(where: { $0.id == selectedRepoID })
+        repositories.first(where: { $0.id == selectedRepoID }) ?? repositories.first
     }
 
-    public var filteredStatusItems: [SVNStatusItem] {
-        statusItems.filter { item in
-            switch statusFilter {
-            case .all:
-                return item.status != .normal && item.status != .ignored
-            case .modified:
-                return [.modified, .added, .deleted, .replaced, .missing].contains(item.status)
-            case .unversioned:
-                return item.status == .unversioned
-            case .conflicted:
-                return item.status == .conflicted || item.status == .obstructed
-            }
-        }
+    public var changedStatusItems: [SVNStatusItem] {
+        statusItems.filter { $0.status != .normal && $0.status != .ignored }
     }
 
     public init() {
@@ -99,9 +71,9 @@ public final class AppState: ObservableObject {
 
         Task {
             await checkSVNVersion()
+            registerExtensionSilentlyIfNeeded()
             checkFinderExtensionStatus()
             await refreshAllBadges()
-            await refreshSelectedRepo()
         }
 
         restartAutoRefreshTimer()
@@ -141,50 +113,141 @@ public final class AppState: ObservableObject {
         }
     }
 
-    public func checkFinderExtensionStatus() {
+    // MARK: - One-Click Finder Extension & Context Menu Authorization
+
+    private var embeddedAppexPath: String? {
+        Bundle.main.builtInPlugInsURL?
+            .appendingPathComponent("FinSvnFinderSync.appex")
+            .path
+    }
+
+    private func runTool(_ path: String, args: [String]) -> (Int32, String) {
         let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/pluginkit")
-        proc.arguments = ["-m", "-v", "-i", "com.finsvn.app.FinderSync"]
+        proc.executableURL = URL(fileURLWithPath: path)
+        proc.arguments = args
         let pipe = Pipe()
         proc.standardOutput = pipe
-        proc.standardError = Pipe()
+        proc.standardError = pipe
         do {
             try proc.run()
             proc.waitUntilExit()
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let out = String(data: data, encoding: .utf8) ?? ""
-            finderExtensionEnabled = out.contains("+")
+            return (proc.terminationStatus, String(data: data, encoding: .utf8) ?? "")
         } catch {
-            finderExtensionEnabled = false
+            return (-1, error.localizedDescription)
         }
     }
 
-    public func enableFinderExtension() {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/pluginkit")
-        proc.arguments = ["-e", "use", "-i", "com.finsvn.app.FinderSync"]
-        try? proc.run()
-        proc.waitUntilExit()
-        checkFinderExtensionStatus()
-        if finderExtensionEnabled {
-            showToast("Finder 扩展已启用，重启 Finder 或重新打开目录即可看到图标")
-        } else {
-            if let url = URL(string: "x-apple.systempreferences:com.apple.ExtensionsPreferences?Extensions") {
-                NSWorkspace.shared.open(url)
-            }
-            showToast("请在系统设置 → 扩展 → 访达扩展 中勾选 FinSvn")
+    public func registerExtensionSilentlyIfNeeded() {
+        if let appex = embeddedAppexPath, FileManager.default.fileExists(atPath: appex) {
+            _ = runTool("/usr/bin/pluginkit", args: ["-a", appex])
         }
+    }
+
+    public func checkFinderExtensionStatus() {
+        let (_, out) = runTool("/usr/bin/pluginkit", args: ["-m", "-v", "-i", "com.finsvn.app.FinderSync"])
+        // pluginkit outputs a leading "+" when enabled
+        finderExtensionEnabled = out.split(separator: "\n").contains { line in
+            line.trimmingCharacters(in: .whitespaces).hasPrefix("+")
+        }
+    }
+
+    /// One-click authorization for Finder Sync Extension + right-click context menu.
+    public func authorizeFinderAndContextMenu(restartFinder: Bool = true) {
+        // 1. Register embedded .appex
+        if let appex = embeddedAppexPath, FileManager.default.fileExists(atPath: appex) {
+            _ = runTool("/usr/bin/pluginkit", args: ["-a", appex])
+        }
+
+        // 2. Enable extension for Finder badges & right-click menu
+        _ = runTool("/usr/bin/pluginkit", args: ["-e", "use", "-i", "com.finsvn.app.FinderSync"])
+        checkFinderExtensionStatus()
+
+        // 3. Push latest status snapshot
+        Task { await refreshAllBadges() }
+
+        // 4. Restart Finder so badges & context menu take effect immediately
+        if finderExtensionEnabled {
+            if restartFinder {
+                _ = runTool("/usr/bin/killall", args: ["Finder"])
+            }
+            showBanner("已授权 Finder 图标与右键菜单！")
+            notifyUser(title: "FinSvn 授权成功", body: "Finder 状态角标与鼠标右键菜单已启用")
+        } else {
+            // Fallback: open macOS System Settings -> Extensions directly for user confirmation
+            let urls = [
+                "x-apple.systempreferences:com.apple.ExtensionsPreferences?Extensions",
+                "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"
+            ]
+            for str in urls {
+                if let url = URL(string: str), NSWorkspace.shared.open(url) {
+                    break
+                }
+            }
+            showBanner("请在系统设置 → 访达扩展中勾选 FinSvn")
+            notifyUser(title: "请在系统设置中确认", body: "勾选「FinSvn Finder 扩展」即可启用图标和右键菜单")
+        }
+    }
+
+    // MARK: - On-Demand Action Panels (No Main Window!)
+
+    public func openPanel(_ kind: ActionPanelKind) {
+        if let existing = panelWindows[kind], existing.isVisible {
+            NSApp.activate(ignoringOtherApps: true)
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        let contentView: AnyView
+        let size: NSSize
+        switch kind {
+        case .commit:
+            contentView = AnyView(CommitPanelView().environmentObject(self))
+            size = NSSize(width: 720, height: 500)
+        case .diff:
+            contentView = AnyView(DiffPanelView().environmentObject(self))
+            size = NSSize(width: 680, height: 480)
+        case .log:
+            contentView = AnyView(LogPanelView().environmentObject(self))
+            size = NSSize(width: 760, height: 500)
+        case .checkout:
+            contentView = AnyView(CheckoutPanelView().environmentObject(self))
+            size = NSSize(width: 500, height: 300)
+        case .settings:
+            contentView = AnyView(SettingsPanelView().environmentObject(self))
+            size = NSSize(width: 480, height: 350)
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.titled, .closable, .resizable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = kind.rawValue
+        window.contentView = NSHostingView(rootView: contentView)
+        window.center()
+        window.isReleasedWhenClosed = false
+        panelWindows[kind] = window
+
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    public func closePanel(_ kind: ActionPanelKind) {
+        panelWindows[kind]?.close()
     }
 
     // MARK: - Repository Management
 
     public func pickAndAddRepository() {
+        NSApp.activate(ignoringOtherApps: true)
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.prompt = "添加 SVN 工作副本"
-        panel.message = "选择一个已检出的 SVN 本地目录"
+        panel.message = "选择一个已检出的 SVN 本地目录，添加后 Finder 将自动显示状态图标"
         if panel.runModal() == .OK, let url = panel.url {
             Task {
                 await addRepository(at: url.path)
@@ -204,9 +267,11 @@ public final class AppState: ObservableObject {
             }
             selectedRepoID = root
             await refreshAllBadges()
-            await refreshSelectedRepo()
-            showToast("已添加工作副本：\(URL(fileURLWithPath: root).lastPathComponent)")
+            let name = URL(fileURLWithPath: root).lastPathComponent
+            showBanner("已添加：\(name)")
+            notifyUser(title: "FinSvn", body: "已监听工作副本「\(name)」，Finder 图标已同步")
         } catch {
+            notifyUser(title: "添加失败", body: "所选目录不是有效的 SVN 工作副本")
             errorMessage = "所选目录不是有效的 SVN 工作副本：\n\(error.localizedDescription)"
         }
     }
@@ -219,7 +284,6 @@ public final class AppState: ObservableObject {
         }
         Task {
             await refreshAllBadges()
-            await refreshSelectedRepo()
         }
     }
 
@@ -244,7 +308,7 @@ public final class AppState: ObservableObject {
                 let changes = try await client.status(at: repo.path, includeUnchanged: false)
                 counts[repo.path] = changes.filter { $0.status != .normal && $0.status != .ignored }.count
             } catch {
-                // Keep existing state if a repo is temporarily inaccessible
+                // Keep existing state if temporarily unavailable
             }
         }
 
@@ -257,11 +321,9 @@ public final class AppState: ObservableObject {
         SharedStore.saveSnapshot(snapshot)
     }
 
-    public func refreshSelectedRepo() async {
+    public func loadSelectedRepoChanges() async {
         guard let repo = selectedRepo else {
             statusItems = []
-            repoInfo = nil
-            logEntries = []
             activeDiff = ""
             return
         }
@@ -270,20 +332,10 @@ public final class AppState: ObservableObject {
         defer { isBusy = false }
 
         do {
-            async let statusTask = client.status(at: repo.path, includeUnchanged: false)
-            async let infoTask = client.info(at: repo.path)
-            async let logTask = client.log(at: repo.path, limit: 60)
-
-            let items = try await statusTask
-            let info = try await infoTask
-            let logs = (try? await logTask) ?? []
-
+            let items = try await client.status(at: repo.path, includeUnchanged: false)
             statusItems = items
-            repoInfo = info
-            logEntries = logs
             repoChangeCounts[repo.path] = items.filter { $0.status != .normal && $0.status != .ignored }.count
 
-            // Default check all modified/added/deleted items
             let validPaths = Set(items.map(\.absolutePath))
             checkedPaths = checkedPaths.intersection(validPaths)
             if checkedPaths.isEmpty {
@@ -292,12 +344,30 @@ public final class AppState: ObservableObject {
 
             if let sel = selectedFilePath, validPaths.contains(sel) {
                 await loadDiff(for: sel)
-            } else if let first = filteredStatusItems.first {
+            } else if let first = changedStatusItems.first {
                 selectedFilePath = first.absolutePath
                 await loadDiff(for: first.absolutePath)
             } else {
                 selectedFilePath = nil
                 activeDiff = ""
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    public func loadSelectedRepoLogs() async {
+        guard let repo = selectedRepo else {
+            logEntries = []
+            logDiff = ""
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            logEntries = try await client.log(at: repo.path, limit: 60)
+            if let first = logEntries.first {
+                await loadLogDiff(for: first)
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -314,7 +384,7 @@ public final class AppState: ObservableObject {
                     .joined(separator: "\n")
                 activeDiff = "--- /dev/null\n+++ \(item.relativePath) (未版本控制)\n@@ -0,0 +1 @@\n\(preview)"
             } else {
-                activeDiff = "(未版本控制的文件或目录，添加到 SVN 后即可提交)"
+                activeDiff = "(未版本控制的文件或目录，勾选提交时将自动添加到 SVN)"
             }
             return
         }
@@ -340,43 +410,41 @@ public final class AppState: ObservableObject {
 
     // MARK: - SVN Actions
 
-    public func updateSelectedRepo(targetPaths: [String]? = nil) async {
-        guard let repo = selectedRepo else { return }
-        let targets = targetPaths ?? [repo.path]
+    public func update(paths: [String]) async {
+        guard !paths.isEmpty else { return }
         isBusy = true
         defer { isBusy = false }
         do {
             var lastOut = ""
-            for p in targets {
+            for p in paths {
                 lastOut = try await client.update(at: p)
             }
             await refreshAllBadges()
-            await refreshSelectedRepo()
             let summary = lastOut.split(separator: "\n").last.map(String.init) ?? "更新完成"
-            showToast(summary)
+            showBanner(summary)
+            notifyUser(title: "SVN 更新完成", body: summary)
         } catch {
+            notifyUser(title: "SVN 更新失败", body: error.localizedDescription)
             errorMessage = error.localizedDescription
         }
     }
 
-    public func commitCheckedFiles() async {
-        guard selectedRepo != nil else { return }
+    public func commitCheckedFiles() async -> Bool {
         let msg = commitMessage.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !msg.isEmpty else {
             errorMessage = "请输入提交说明（Commit Message）。"
-            return
+            return false
         }
         let targets = Array(checkedPaths)
         guard !targets.isEmpty else {
             errorMessage = "请至少勾选一个要提交的文件。"
-            return
+            return false
         }
 
         isBusy = true
         defer { isBusy = false }
 
         do {
-            // Auto-add any checked unversioned files so committing is effortless!
             let unversioned = statusItems
                 .filter { targets.contains($0.absolutePath) && $0.status == .unversioned }
                 .map(\.absolutePath)
@@ -388,11 +456,15 @@ public final class AppState: ObservableObject {
             commitMessage = ""
             checkedPaths.removeAll()
             await refreshAllBadges()
-            await refreshSelectedRepo()
+            await loadSelectedRepoChanges()
             let summary = output.split(separator: "\n").last.map(String.init) ?? "提交成功"
-            showToast(summary)
+            showBanner(summary)
+            notifyUser(title: "SVN 提交成功", body: summary)
+            return true
         } catch {
+            notifyUser(title: "SVN 提交失败", body: error.localizedDescription)
             errorMessage = error.localizedDescription
+            return false
         }
     }
 
@@ -403,10 +475,9 @@ public final class AppState: ObservableObject {
         do {
             _ = try await client.add(paths: paths)
             await refreshAllBadges()
-            await refreshSelectedRepo()
-            showToast("已添加到版本控制（\(paths.count) 项）")
+            notifyUser(title: "SVN 添加成功", body: "已添加 \(paths.count) 项到版本控制")
         } catch {
-            errorMessage = error.localizedDescription
+            notifyUser(title: "SVN 添加失败", body: error.localizedDescription)
         }
     }
 
@@ -417,38 +488,22 @@ public final class AppState: ObservableObject {
         do {
             _ = try await client.revert(paths: paths, recursive: true)
             await refreshAllBadges()
-            await refreshSelectedRepo()
-            showToast("已还原（\(paths.count) 项）")
+            await loadSelectedRepoChanges()
+            notifyUser(title: "SVN 还原完成", body: "已还原 \(paths.count) 项更改")
         } catch {
-            errorMessage = error.localizedDescription
+            notifyUser(title: "SVN 还原失败", body: error.localizedDescription)
         }
     }
 
-    public func resolveConflict(_ paths: [String], accept: String = "working") async {
-        guard !paths.isEmpty else { return }
+    public func cleanup(path: String) async {
         isBusy = true
         defer { isBusy = false }
         do {
-            _ = try await client.resolve(paths: paths, accept: accept)
+            _ = try await client.cleanup(at: path)
             await refreshAllBadges()
-            await refreshSelectedRepo()
-            showToast("冲突已标记为解决")
+            notifyUser(title: "SVN 清理完成", body: "Cleanup 已执行成功")
         } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    public func cleanupSelectedRepo() async {
-        guard let repo = selectedRepo else { return }
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            _ = try await client.cleanup(at: repo.path)
-            await refreshAllBadges()
-            await refreshSelectedRepo()
-            showToast("Cleanup 清理完成")
-        } catch {
-            errorMessage = error.localizedDescription
+            notifyUser(title: "SVN 清理失败", body: error.localizedDescription)
         }
     }
 
@@ -463,7 +518,7 @@ public final class AppState: ObservableObject {
                 password: password.isEmpty ? nil : password
             )
             await addRepository(at: destination)
-            showToast("检出成功！")
+            notifyUser(title: "SVN 检出成功", body: destination)
             return true
         } catch {
             errorMessage = error.localizedDescription
@@ -471,15 +526,13 @@ public final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Finder URL Deep-Link Handler
+    // MARK: - Finder Right-Click Deep-Link Handler
 
     public func handleDeepLink(_ url: URL) {
         guard url.scheme == SharedStore.urlScheme else { return }
-        let action = url.host ?? "open"
+        let action = url.host ?? "commit"
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let paths = components?.queryItems?.filter { $0.name == "path" }.compactMap(\.value) ?? []
-
-        NSApp.activate(ignoringOtherApps: true)
 
         Task {
             if let firstPath = paths.first {
@@ -492,48 +545,65 @@ public final class AppState: ObservableObject {
 
             switch action {
             case "update":
-                activeTab = .changes
-                await updateSelectedRepo(targetPaths: paths.isEmpty ? nil : paths)
-            case "commit":
-                activeTab = .changes
-                await refreshSelectedRepo()
-                if !paths.isEmpty {
-                    checkedPaths = Set(statusItems.filter { item in
-                        paths.contains(where: { item.absolutePath == $0 || item.absolutePath.hasPrefix($0 + "/") })
-                    }.map(\.absolutePath))
-                }
-            case "revert":
-                activeTab = .changes
-                await revertFiles(paths)
+                let targets = paths.isEmpty ? (selectedRepo.map { [$0.path] } ?? []) : paths
+                await update(paths: targets)
             case "add":
-                activeTab = .changes
                 await addFiles(paths)
+            case "revert":
+                await revertFiles(paths)
+            case "cleanup":
+                if let target = paths.first ?? selectedRepo?.path {
+                    await cleanup(path: target)
+                }
+            case "commit", "open":
+                await loadSelectedRepoChanges()
+                if !paths.isEmpty {
+                    let matched = statusItems.filter { item in
+                        paths.contains(where: { item.absolutePath == $0 || item.absolutePath.hasPrefix($0 + "/") })
+                    }.map(\.absolutePath)
+                    if !matched.isEmpty {
+                        checkedPaths = Set(matched)
+                    }
+                }
+                openPanel(.commit)
             case "diff":
-                activeTab = .changes
-                await refreshSelectedRepo()
+                await loadSelectedRepoChanges()
                 if let first = paths.first {
                     await loadDiff(for: first)
                 }
+                openPanel(.diff)
             case "log":
-                activeTab = .history
-                await refreshSelectedRepo()
-            case "cleanup":
-                await cleanupSelectedRepo()
+                openPanel(.log)
+                await loadSelectedRepoLogs()
             case "checkout":
-                showCheckoutSheet = true
+                openPanel(.checkout)
             default:
-                await refreshSelectedRepo()
+                await refreshAllBadges()
             }
         }
     }
 
-    public func showToast(_ text: String) {
-        toastMessage = text
+    // MARK: - Notifications & Banner
+
+    public func showBanner(_ text: String) {
+        statusBanner = text
         Task {
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            if toastMessage == text {
-                toastMessage = nil
+            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            if statusBanner == text {
+                statusBanner = nil
             }
+        }
+    }
+
+    public func notifyUser(title: String, body: String) {
+        let escapedTitle = title.replacingOccurrences(of: "\"", with: "\\\"")
+        let escapedBody = body.replacingOccurrences(of: "\"", with: "\\\"").replacingOccurrences(of: "\n", with: " ")
+        let script = "display notification \"\(escapedBody)\" with title \"\(escapedTitle)\""
+        DispatchQueue.global(qos: .utility).async {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            proc.arguments = ["-e", script]
+            try? proc.run()
         }
     }
 }
