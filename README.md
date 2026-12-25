@@ -1,4 +1,15 @@
-# FinSvn
+<p align="center">
+  <img src="Resources/AppIcon.png" width="128" height="128" alt="FinSvn App Icon" />
+</p>
+
+<h1 align="center">FinSvn</h1>
+
+<p align="center">
+  <a href="https://github.com/ChensirJ/FinSvn/actions/workflows/ci.yml"><img src="https://github.com/ChensirJ/FinSvn/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/ChensirJ/FinSvn/releases/latest"><img src="https://img.shields.io/github/v/release/ChensirJ/FinSvn" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/platform-macOS%2013%2B-blue" alt="macOS 13+" />
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License" />
+</p>
 
 **FinSvn** 是一款专为 macOS 打造的开源、轻量、原生 **Subversion (SVN)** 客户端，采用 Swift + SwiftUI + AppKit 编写，通过 **Finder Sync Extension** 与 macOS 访达（Finder）深度集成，支持实时状态角标图标与右键快捷操作。
 
@@ -74,7 +85,10 @@ swift test
 # 编译打包 FinSvn.app（内嵌 FinSvnFinderSync.appex）
 ./Scripts/build.sh
 
-# 编译并直接安装到 /Applications/FinSvn.app 且注册 Finder 扩展
+# 打包拖拽式 DMG 安装镜像（输出 dist/FinSvn-1.0.0.dmg）
+./Scripts/build_dmg.sh
+
+# 或编译并直接安装到 /Applications/FinSvn.app 且注册 Finder 扩展
 ./Scripts/build.sh --install
 ```
 

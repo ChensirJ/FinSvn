@@ -3,12 +3,13 @@ name: CI
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
 
 jobs:
   build-and-test:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -21,3 +22,12 @@ jobs:
 
       - name: Build FinSvn.app & FinderSync.appex
         run: ./Scripts/build.sh --adhoc
+
+      - name: Package Drag-and-Drop DMG
+        run: ./Scripts/build_dmg.sh
+
+      - name: Upload DMG Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FinSvn-macOS-DMG
+          path: dist/*.dmg

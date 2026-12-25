@@ -35,7 +35,7 @@ cp "$ROOT_DIR/Resources/FinSvn-Info.plist" "$APP_BUNDLE/Contents/Info.plist"
 echo "==> Generating AppIcon.icns..."
 ICONSET_DIR="$DIST_DIR/AppIcon.iconset"
 rm -rf "$ICONSET_DIR"
-swift "$ROOT_DIR/Scripts/generate_icon.swift" "$ICONSET_DIR"
+swift "$ROOT_DIR/Scripts/generate_icon.swift" "$ICONSET_DIR" "$ROOT_DIR/Resources/AppIcon.png"
 iconutil -c icns "$ICONSET_DIR" -o "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 rm -rf "$ICONSET_DIR"
 

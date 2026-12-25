@@ -3,17 +3,123 @@ import CoreGraphics
 import Foundation
 
 guard CommandLine.arguments.count >= 2 else {
-    fputs("Usage: swift generate_icon.swift <output_iconset_dir>\n", stderr)
+    fputs("Usage: swift generate_icon.swift <output_iconset_dir> [source_image_path] [export_png_path]\n", stderr)
     exit(1)
 }
 
 let outDir = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+let sourcePath = CommandLine.arguments.count >= 3 ? CommandLine.arguments[2] : nil
+let exportPngPath = CommandLine.arguments.count >= 4 ? CommandLine.arguments[3] : nil
+
 try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
 
-func renderIcon(px: Int) -> Data {
-    let size = CGFloat(px)
+/// Crops white margin around a centered squircle icon and renders a clean 1024x1024 transparent macOS icon.
+func prepareMasterCGImage(from path: String) -> CGImage? {
+    guard let nsImg = NSImage(contentsOfFile: path),
+          let cgImg = nsImg.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+        return nil
+    }
+
+    let w = cgImg.width
+    let h = cgImg.height
     let colorSpace = CGColorSpaceCreateDeviceRGB()
-    guard let ctx = CGContext(
+
+    // Inspect pixels to find tight bounding box of the squircle (non-near-white pixels)
+    var rawData = [UInt8](repeating: 0, count: w * h * 4)
+    guard let scanCtx = CGContext(
+        data: &rawData,
+        width: w,
+        height: h,
+        bitsPerComponent: 8,
+        bytesPerRow: w * 4,
+        space: colorSpace,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) else { return nil }
+    scanCtx.draw(cgImg, in: CGRect(x: 0, y: 0, width: w, height: h))
+
+    // If top-left corner is already transparent, the icon is already masked & padded — use directly!
+    if rawData[3] == 0 {
+        return cgImg
+    }
+
+    var minX = w, minY = h, maxX = 0, maxY = 0
+    for y in 0..<h {
+        for x in 0..<w {
+            let idx = (y * w + x) * 4
+            let r = rawData[idx]
+            let g = rawData[idx + 1]
+            let b = rawData[idx + 2]
+            let a = rawData[idx + 3]
+            // Non-white or non-transparent pixel
+            if a > 20 && (r < 240 || g < 240 || b < 240) {
+                if x < minX { minX = x }
+                if x > maxX { maxX = x }
+                if y < minY { minY = y }
+                if y > maxY { maxY = y }
+            }
+        }
+    }
+
+    // Fallback to full image if already transparent / full-bleed
+    let cropRect: CGRect
+    if maxX > minX + 100 && maxY > minY + 100 {
+        let side = max(maxX - minX, maxY - minY)
+        let cx = (minX + maxX) / 2
+        let cy = (minY + maxY) / 2
+        let rx = max(0, cx - side / 2)
+        let ry = max(0, cy - side / 2)
+        let clampedSide = min(side, min(w - rx, h - ry))
+        cropRect = CGRect(x: rx, y: ry, width: clampedSide, height: clampedSide)
+    } else {
+        cropRect = CGRect(x: 0, y: 0, width: w, height: h)
+    }
+
+    guard let cropped = cgImg.cropping(to: cropRect) else { return nil }
+
+    // Render onto standard macOS 1024x1024 transparent canvas with HIG ~82.4% icon body & squircle mask + subtle shadow
+    let canvasSize = 1024
+    let cs = CGFloat(canvasSize)
+    guard let outCtx = CGContext(
+        data: nil,
+        width: canvasSize,
+        height: canvasSize,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: colorSpace,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) else { return nil }
+
+    outCtx.setAllowsAntialiasing(true)
+    outCtx.setShouldAntialias(true)
+    outCtx.interpolationQuality = .high
+
+    let inset: CGFloat = cs * 0.088 // macOS HIG standard ~90px margin on 1024px canvas
+    let bodyRect = CGRect(x: inset, y: inset, width: cs - inset * 2, height: cs - inset * 2)
+    let cornerRadius = bodyRect.width * 0.2237 // Apple continuous squircle proportion
+    let clipPath = CGPath(roundedRect: bodyRect, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
+
+    // Soft macOS dock shadow
+    outCtx.saveGState()
+    outCtx.setShadow(offset: CGSize(width: 0, height: -18), blur: 32, color: CGColor(red: 0, green: 0, blue: 0, alpha: 0.28))
+    outCtx.setFillColor(CGColor(red: 0.12, green: 0.42, blue: 0.90, alpha: 1.0))
+    outCtx.addPath(clipPath)
+    outCtx.fillPath()
+    outCtx.restoreGState()
+
+    // Clip and draw slightly zoomed-in (1.015x) so no white edge pixel ever peeks inside the squircle
+    outCtx.saveGState()
+    outCtx.addPath(clipPath)
+    outCtx.clip()
+    let bleed = bodyRect.width * 0.012
+    outCtx.draw(cropped, in: bodyRect.insetBy(dx: -bleed, dy: -bleed))
+    outCtx.restoreGState()
+
+    return outCtx.makeImage()
+}
+
+func pngData(from cgImage: CGImage, size px: Int) -> Data {
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    let ctx = CGContext(
         data: nil,
         width: px,
         height: px,
@@ -21,108 +127,25 @@ func renderIcon(px: Int) -> Data {
         bytesPerRow: 0,
         space: colorSpace,
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-    ) else {
-        fatalError("Failed to create CGContext")
-    }
-
-    ctx.setAllowsAntialiasing(true)
-    ctx.setShouldAntialias(true)
-
-    let inset = size * 0.08
-    let cardRect = CGRect(x: inset, y: inset, width: size - inset * 2, height: size - inset * 2)
-    let cornerRadius = cardRect.width * 0.225
-    let cardPath = CGPath(roundedRect: cardRect, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
-
-    // Background gradient (macOS ocean blue -> indigo)
-    ctx.saveGState()
-    ctx.addPath(cardPath)
-    ctx.clip()
-    let colors = [
-        CGColor(red: 0.10, green: 0.56, blue: 0.98, alpha: 1.0),
-        CGColor(red: 0.14, green: 0.30, blue: 0.84, alpha: 1.0)
-    ] as CFArray
-    let gradient = CGGradient(colorsSpace: colorSpace, colors: colors, locations: [0.0, 1.0])!
-    ctx.drawLinearGradient(
-        gradient,
-        start: CGPoint(x: 0, y: size),
-        end: CGPoint(x: size, y: 0),
-        options: []
-    )
-    ctx.restoreGState()
-
-    // Subtle glossy border
-    ctx.saveGState()
-    ctx.addPath(cardPath)
-    ctx.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.25))
-    ctx.setLineWidth(max(1, size * 0.014))
-    ctx.strokePath()
-    ctx.restoreGState()
-
-    // Draw clean branch / SVN tree symbol
-    ctx.saveGState()
-    ctx.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.96))
-    ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.96))
-    ctx.setLineWidth(size * 0.068)
-    ctx.setLineCap(.round)
-    ctx.setLineJoin(.round)
-
-    let leftX = size * 0.35
-    let rightX = size * 0.66
-    let bottomY = size * 0.29
-    let topY = size * 0.71
-    let midY = size * 0.50
-
-    // Main vertical trunk
-    ctx.move(to: CGPoint(x: leftX, y: bottomY))
-    ctx.addLine(to: CGPoint(x: leftX, y: topY))
-    ctx.strokePath()
-
-    // Curved branch to right node
-    ctx.move(to: CGPoint(x: leftX, y: bottomY + size * 0.08))
-    ctx.addCurve(
-        to: CGPoint(x: rightX, y: topY - size * 0.08),
-        control1: CGPoint(x: leftX, y: midY),
-        control2: CGPoint(x: rightX, y: midY)
-    )
-    ctx.strokePath()
-
-    // Nodes
-    let nodeR = size * 0.078
-    let nodes = [
-        CGPoint(x: leftX, y: bottomY),
-        CGPoint(x: leftX, y: topY),
-        CGPoint(x: rightX, y: topY - size * 0.08)
-    ]
-    for pt in nodes {
-        ctx.fillEllipse(in: CGRect(x: pt.x - nodeR, y: pt.y - nodeR, width: nodeR * 2, height: nodeR * 2))
-    }
-    ctx.restoreGState()
-
-    // Signature green synced badge at bottom-right
-    let badgeR = size * 0.145
-    let badgeCenter = CGPoint(x: size * 0.72, y: size * 0.28)
-    let badgeRect = CGRect(x: badgeCenter.x - badgeR, y: badgeCenter.y - badgeR, width: badgeR * 2, height: badgeR * 2)
-
-    ctx.saveGState()
-    ctx.setFillColor(CGColor(red: 0.16, green: 0.78, blue: 0.40, alpha: 1.0))
-    ctx.fillEllipse(in: badgeRect)
-    ctx.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1.0))
-    ctx.setLineWidth(size * 0.025)
-    ctx.strokeEllipse(in: badgeRect)
-
-    // Checkmark inside badge
-    ctx.setLineWidth(size * 0.036)
-    ctx.setLineCap(.round)
-    ctx.setLineJoin(.round)
-    ctx.move(to: CGPoint(x: badgeCenter.x - badgeR * 0.42, y: badgeCenter.y))
-    ctx.addLine(to: CGPoint(x: badgeCenter.x - badgeR * 0.10, y: badgeCenter.y - badgeR * 0.34))
-    ctx.addLine(to: CGPoint(x: badgeCenter.x + badgeR * 0.46, y: badgeCenter.y + badgeR * 0.30))
-    ctx.strokePath()
-    ctx.restoreGState()
-
-    let cgImage = ctx.makeImage()!
-    let rep = NSBitmapImageRep(cgImage: cgImage)
+    )!
+    ctx.interpolationQuality = .high
+    ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: px, height: px))
+    let scaled = ctx.makeImage()!
+    let rep = NSBitmapImageRep(cgImage: scaled)
     return rep.representation(using: .png, properties: [:])!
+}
+
+let masterImage: CGImage
+if let src = sourcePath, FileManager.default.fileExists(atPath: src),
+   let prepared = prepareMasterCGImage(from: src) {
+    masterImage = prepared
+} else {
+    fatalError("Source icon image not found at \(sourcePath ?? "(nil)")")
+}
+
+if let exportPath = exportPngPath {
+    let data = pngData(from: masterImage, size: 1024)
+    try data.write(to: URL(fileURLWithPath: exportPath))
 }
 
 let sizes: [(String, Int)] = [
@@ -139,6 +162,6 @@ let sizes: [(String, Int)] = [
 ]
 
 for (name, px) in sizes {
-    let data = renderIcon(px: px)
+    let data = pngData(from: masterImage, size: px)
     try data.write(to: outDir.appendingPathComponent(name))
 }
