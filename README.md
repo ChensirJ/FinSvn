@@ -12,7 +12,7 @@
   <a href="https://github.com/ChensirJ/FinSvn/actions/workflows/ci.yml"><img src="https://github.com/ChensirJ/FinSvn/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/ChensirJ/FinSvn/releases/latest"><img src="https://img.shields.io/github/v/release/ChensirJ/FinSvn" alt="Release" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%2013%2B-blue" alt="macOS 13+" />
-  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License" />
+  <img src="https://img.shields.io/badge/license-MITNC--1.1-green" alt="MITNC-1.1" />
 </p>
 
 **FinSvn** is an open-source, lightweight, native **Subversion (SVN)** client built specifically for macOS in Swift, SwiftUI, and AppKit. It runs unobtrusively in the **macOS Menu Bar** (no Dock icon, no cluttered main window) and integrates deeply with **Finder** via a Finder Sync Extension for real-time status badge icons and right-click context menus.
@@ -119,4 +119,6 @@ FinSvn/
 
 ## License
 
-MIT License. See [LICENSE](LICENSE) for details.
+MITNC-1.1. See [LICENSE](LICENSE) for details.
+
+MITNC-1.1 applies only to original project material that the project copyright holder has authority to relicense. Third-party material, dependencies, and assets remain subject to their respective licenses. See [LICENSE](LICENSE).

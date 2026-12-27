@@ -12,7 +12,7 @@
   <a href="https://github.com/ChensirJ/FinSvn/actions/workflows/ci.yml"><img src="https://github.com/ChensirJ/FinSvn/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/ChensirJ/FinSvn/releases/latest"><img src="https://img.shields.io/github/v/release/ChensirJ/FinSvn" alt="Release" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%2013%2B-blue" alt="macOS 13+" />
-  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License" />
+  <img src="https://img.shields.io/badge/license-MITNC--1.1-green" alt="MITNC-1.1" />
 </p>
 
 **FinSvn** 是一款专为 macOS 打造的开源、轻量、原生 **Subversion (SVN)** 客户端，采用 Swift + SwiftUI + AppKit 编写。它以 **纯状态栏常驻** 形态运行（无 Dock 图标、无主界面打扰），通过 **Finder Sync Extension** 与访达深度集成，提供实时文件/文件夹状态角标与鼠标右键快捷菜单。
@@ -84,4 +84,4 @@ swift test
 
 ## License
 
-MIT License. See [LICENSE](LICENSE) for details.
+MITNC-1.1. See [LICENSE](LICENSE) for details.
